@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "mkdir -p public \"back end/front end\" && cp -r \"front end\"/. public/ && cp \"front end/data.js\" \"back end/front end/data.js\""
+  "buildCommand": "if [ -d \"front end\" ]; then mkdir -p public \"back end/front end\" && cp -r \"front end\"/. public/ && cp \"front end/data.js\" \"back end/front end/data.js\"; else mkdir -p ../public \"front end\" && cp -r \"../front end\"/. ../public/ && cp \"../front end/data.js\" \"front end/data.js\"; fi"
 }
