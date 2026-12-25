@@ -22,6 +22,7 @@ import re
 import secrets
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -33,7 +34,7 @@ from typing import Any
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = (BASE_DIR / ".." / "front end").resolve()
 DATA_JS_PATH = FRONTEND_DIR / "data.js"
-DB_PATH = BASE_DIR / "interactx.db"
+DB_PATH = Path(tempfile.gettempdir()) / "interactx.db" if os.environ.get("VERCEL") else BASE_DIR / "interactx.db"
 ENV_PATH = BASE_DIR / ".env"
 
 THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60
@@ -1027,7 +1028,8 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
                 conn.close()
 
     def _session_cookie_header(self, sid: str, max_age: int = THIRTY_DAYS_SECONDS) -> dict[str, str]:
-        return {"Set-Cookie": f"interactx.sid={sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age={max_age}"}
+        secure = "; Secure" if os.environ.get("VERCEL") else ""
+        return {"Set-Cookie": f"interactx.sid={sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age={max_age}{secure}"}
 
     def _require_csrf(self, sess: dict[str, Any] | None) -> bool:
         token = self.headers.get("X-CSRF-Token") or self.headers.get("x-csrf-token")

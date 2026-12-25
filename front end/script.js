@@ -4,9 +4,9 @@ let cy; // Cytoscape instance
 let currentAnalysis = null;
 let currentHistoryId = null;
 let preferredLanguage = localStorage.getItem('interactx.lang') || 'Tamil';
-const API_BASE_URL = (window.location.port === '3000' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-    ? '/api'
-    : 'http://localhost:3000/api';
+const API_BASE_URL = (window.location.protocol === 'file:' || window.location.port === '5500')
+    ? 'http://localhost:3000/api'
+    : '/api';
 let csrfToken = null;
 let sessionId = localStorage.getItem('interactx.sid') || null;
 let currentUser = null;
