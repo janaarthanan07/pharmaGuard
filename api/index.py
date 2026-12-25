@@ -22,4 +22,6 @@ if os.environ.get("VERCEL"):
     _server.DB_PATH = Path(tempfile.gettempdir()) / "interactx.db"
 _server.init_db()
 
-handler = _server.InteractxHandler
+class handler(_server.InteractxHandler):
+    """Vercel Python serverless HTTP handler."""
+    pass
