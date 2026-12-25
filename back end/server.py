@@ -1429,6 +1429,16 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
         self._send_json(404, {"error": {"code": "NOT_FOUND", "message": "Route not found."}})
 
 
+if os.environ.get("VERCEL"):
+    load_dotenv(ENV_PATH)
+    init_db()
+
+
+class handler(InteractxHandler):
+    """Vercel Python serverless entrypoint."""
+    pass
+
+
 def main() -> None:
     load_dotenv(ENV_PATH)
     init_db()
