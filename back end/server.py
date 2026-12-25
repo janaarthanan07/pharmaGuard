@@ -32,7 +32,11 @@ from pathlib import Path
 from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent
-FRONTEND_DIR = (BASE_DIR / ".." / "front end").resolve()
+FRONTEND_DIR = (
+    (BASE_DIR / "front end").resolve()
+    if (BASE_DIR / "front end" / "data.js").is_file()
+    else (BASE_DIR / ".." / "front end").resolve()
+)
 DATA_JS_PATH = FRONTEND_DIR / "data.js"
 DB_PATH = Path(tempfile.gettempdir()) / "interactx.db" if os.environ.get("VERCEL") else BASE_DIR / "interactx.db"
 ENV_PATH = BASE_DIR / ".env"
