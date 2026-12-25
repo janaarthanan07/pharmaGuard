@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INTERACTX | Biological Drug Interaction Platform</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.26.0/cytoscape.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="logo">
+            <i class="fa-solid fa-dna"></i> INTERACT<span>X</span>
+        </div>
+        <ul class="nav-links">
+            <li><a href="#" id="nav-dashboard" class="active" onclick="showSection('dashboard', event)">Dashboard</a></li>
+            <li><a href="#" id="nav-about" onclick="showSection('about', event)">About</a></li>
+            <li id="login-nav"><a href="#" onclick="showAuthForm('login', event)">Login</a></li>
+            <li id="register-nav"><a href="#" onclick="showAuthForm('register', event)">Register</a></li>
+            <li id="history-nav" style="display:none"><a href="#" id="nav-history" onclick="showHistory(event)">History</a></li>
+            <li id="user-nav" style="display:none"><span id="user-email-badge" class="user-badge"></span></li>
+            <li id="logout-nav" style="display:none"><a href="#" onclick="logout(event)">Logout</a></li>
+        </ul>
+    </nav>
+
+    <main>
+        <!-- DASHBOARD SECTION -->
+        <section id="dashboard" class="view-section active">
+            <div class="hero">
+                <h1>Understand the relationship between medicines.</h1>
+                <p>Explore how two medicines may interact through molecular targets, enzymes, transporters, and biological pathways.</p>
+                
+                <div class="search-container glass-panel">
+                    <div class="medicine-inputs-row">
+                        <div class="input-group medicine-input-card">
+                            <label for="drugA"><i class="fa-solid fa-capsules"></i> Medicine A</label>
+                            <select id="drugA" aria-label="Medicine A">
+                                <option value="">Select Medicine A (A–Z)...</option>
+                            </select>
+                            <span id="drugA-selected-info" class="medicine-field-hint">Select first medicine</span>
+                        </div>
+
+                        <button type="button" id="swapBtn" class="exchange-icon swap-btn" title="Swap Medicine A and Medicine B" aria-label="Swap Medicine A and Medicine B">
+                            <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                        </button>
+
+                        <div class="input-group medicine-input-card">
+                            <label for="drugB"><i class="fa-solid fa-pills"></i> Medicine B</label>
+                            <select id="drugB" aria-label="Medicine B">
+                                <option value="">Select Medicine B (A–Z)...</option>
+                            </select>
+                            <span id="drugB-selected-info" class="medicine-field-hint">Select second medicine</span>
+                        </div>
+                    </div>
+                    <button id="analyzeBtn" class="btn-primary analyze-submit-btn">ANALYZE INTERACTION</button>
+                </div>
+                <div id="error-msg" class="error-msg"></div>
+            </div>
+
+            <div class="stats-container">
+                <div class="stat-box">
+                    <h3>30</h3>
+                    <p>Drugs in Demo Database</p>
+                </div>
+                <div class="stat-box">
+                    <h3>25+</h3>
+                    <p>Biological Targets</p>
+                </div>
+                <div class="stat-box">
+                    <h3>30+</h3>
+                    <p>Pathways</p>
+                </div>
+                <div class="stat-box">
+                    <h3>25+</h3>
+                    <p>Interaction Relationships</p>
+                </div>
+            </div>
+
+            <div class="features-grid">
+                <div class="feature-card glass-panel">
+                    <i class="fa-solid fa-bullseye"></i>
+                    <h3>MOLECULAR TARGETS</h3>
+                    <p>Discover shared biological targets and receptor overlap.</p>
+                </div>
+                <div class="feature-card glass-panel">
+                    <i class="fa-solid fa-flask"></i>
+                    <h3>METABOLIC RELATIONSHIPS</h3>
+
+                    <p>Explore enzyme and transporter inhibition or induction.</p>
+                </div>
+                <div class="feature-card glass-panel">
+                    <i class="fa-solid fa-network-wired"></i>
+                    <h3>PATHWAY CONNECTIONS</h3>
+                    <p>Identify biological pathways influenced by both medicines.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="auth" class="view-section glass-panel auth-panel" style="display: none;">
+            <h2 id="auth-title">Welcome back</h2>
+            <p id="auth-subtitle">Sign in to run and save your private analyses.</p>
+            <form id="auth-form" novalidate>
+                <label for="auth-email">Email</label>
+                <input id="auth-email" name="email" type="email" autocomplete="email" required maxlength="254">
+                <label for="auth-password">Password</label>
+                <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128">
+                <button id="auth-submit" type="submit" class="btn-primary">LOGIN</button>
+            </form>
+            <p id="auth-message" class="error-msg" role="alert"></p>
+            <button type="button" id="auth-switch" class="btn-secondary small-btn" onclick="toggleAuthMode()">Need an account? Register</button>
+        </section>
+
+        <!-- LOADING SECTION -->
+        <section id="loading" class="view-section" style="display: none;">
+            <div class="loader">
+                <div class="spinner"></div>
+                <h2>Analyzing Biological Pathways...</h2>
+                <p>Mapping targets, enzymes, and transporters</p>
+            </div>
+        </section>
+
+        <!-- ANALYSIS RESULTS SECTION -->
+        <section id="results" class="view-section" style="display: none;">
+            <div class="results-header">
+                <h2>Interaction Analysis</h2>
+                <button class="btn-secondary" onclick="resetAnalysis()"><i class="fa-solid fa-rotate-left"></i> New Analysis</button>
+            </div>
+
+            <!-- 1. DRUG INTERACTION RESULT / SEVERITY -->
+            <div class="visual-summary glass-panel">
+                <div class="summary-flow">
+                    <div class="drug-tag" id="summary-drugA">Drug A</div>
+                    <div class="flow-arrows">
+                        <div>↓ Targets ↓</div>
+                        <div>↓ Enzymes ↓</div>
+                        <div>↓ Pathways ↓</div>
+                    </div>
+                    <div class="drug-tag" id="summary-drugB">Drug B</div>
+                </div>
+                <div class="interaction-status" id="interaction-status">
+                    <!-- Dynamic status inserted here -->
+                </div>
+            </div>
+
+            <!-- COMPARISON PANEL -->
+            <div class="comparison-panel glass-panel mb-2">
+                <h3>Comparison Matrix</h3>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Feature</th>
+                            <th id="table-drugA-name">Med A</th>
+                            <th id="table-drugB-name">Med B</th>
+                            <th>Overlap</th>
+                        </tr>
+                    </thead>
+                    <tbody id="comparison-body">
+                        <!-- Injected by JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- BIOLOGICAL RELATIONSHIPS -->
+            <h3 class="section-title">Biological Relationships</h3>
+            <div class="relationship-cards" id="relationship-cards">
+                <!-- Cards injected by JS -->
+            </div>
+
+            <!-- INTERACTIVE NETWORK -->
+            <div class="network-container glass-panel">
+                <div class="network-header">
+                    <h3>Interactive Biological Network</h3>
+                    <p>Read the colours, then click any node to see what it represents. Scroll to zoom and drag to move.</p>
+                    <div class="network-tools" aria-label="Network controls">
+                        <span class="network-legend"><i class="legend-dot drug-dot"></i> Medicines</span>
+                        <span class="network-legend"><i class="legend-dot target-dot"></i> Targets</span>
+                        <span class="network-legend"><i class="legend-dot enzyme-dot"></i> Enzymes</span>
+                        <span class="network-legend"><i class="legend-dot pathway-dot"></i> Pathways</span>
+                        <button type="button" class="btn-secondary small-btn" onclick="focusSharedNetwork()">SHOW SHARED LINKS</button>
+                        <button type="button" class="btn-secondary small-btn" onclick="resetNetworkView()">RESET VIEW</button>
+                    </div>
+                </div>
+                <div id="cy"></div>
+                <p id="network-selection" class="network-selection" aria-live="polite">Tip: shared nodes connect to both medicines.</p>
+            </div>
+
+            <!-- 2. EASY BIOLOGICAL EXPLANATION (BILINGUAL) -->
+            <div class="ai-explanation glass-panel highlight-panel mt-2" id="easy-ai-panel">
+                <div class="ai-header-row">
+                    <div>
+                        <h3><i class="fa-solid fa-lightbulb"></i> Easy Biological Explanation</h3>
+                        <p class="ai-subtitle">Beginner-friendly explanation in English and your chosen language.</p>
+                    </div>
+                    <div class="ai-controls-row">
+                        <label for="easy-language-select" class="lang-label">Second Language:</label>
+                        <select id="easy-language-select" class="lang-select" aria-label="Select second language for Easy Biological Explanation">
+                            <option value="Tamil" selected>Tamil (தமிழ்)</option>
+                            <option value="Hindi">Hindi (हिन्दी)</option>
+                            <option value="Spanish">Spanish (Español)</option>
+                            <option value="French">French (Français)</option>
+                            <option value="German">German (Deutsch)</option>
+                            <option value="Arabic">Arabic (العربية)</option>
+                            <option value="Telugu">Telugu (తెలుగు)</option>
+                            <option value="Malayalam">Malayalam (മലയാളം)</option>
+                            <option value="Kannada">Kannada (ಕನ್ನಡ)</option>
+                            <option value="Bengali">Bengali (বাংলা)</option>
+                            <option value="Mandarin Chinese">Mandarin Chinese (中文)</option>
+                            <option value="Portuguese">Portuguese (Português)</option>
+                            <option value="Japanese">Japanese (日本語)</option>
+                        </select>
+                        <span id="easy-ai-meta" class="ai-meta-badge" style="display:none;"></span>
+                    </div>
+                </div>
+                <div id="easy-ai-text" class="ai-text">
+                    Generating beginner-friendly biological explanation...
+                </div>
+            </div>
+
+            <!-- 3. RESEARCH-ORIENTED BIOLOGICAL EXPLANATION (ENGLISH ONLY) -->
+            <div class="ai-explanation glass-panel research-ai-panel mt-2" id="research-ai-panel">
+                <div class="ai-header-row">
+                    <div>
+                        <h3><i class="fa-solid fa-flask-vial"></i> Research-Oriented Biological Explanation</h3>
+                        <p class="ai-subtitle">Technical molecular, ADME pharmacokinetic, and pharmacodynamic analysis (English only).</p>
+                    </div>
+                    <span id="ai-meta" class="ai-meta-badge" style="display:none;"></span>
+                </div>
+                <div id="ai-text" class="ai-text">
+                    Generating research-oriented biological explanation...
+                </div>
+            </div>
+            
+            <!-- 4. RESEARCH PAPER REFERENCES -->
+            <div class="evidence-panel glass-panel mt-2">
+                <h3><i class="fa-solid fa-microscope"></i> Research Paper References</h3>
+                <p class="demo-label">Peer-reviewed publications retrieved from Europe PMC, PubMed/MEDLINE, and Crossref for academic reference only—not medical advice.</p>
+                <div id="evidence-list" class="evidence-list">
+                    <!-- Injected by JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- HISTORY SECTION -->
+        <section id="history" class="view-section" style="display: none;">
+            <div class="results-header">
+                <div>
+                    <h2>Analysis History</h2>
+                    <p>Your private, saved drug–drug interaction analyses, biological explanations, and research references.</p>
+                </div>
+                <button class="btn-secondary" onclick="showSection('dashboard', event)"><i class="fa-solid fa-plus"></i> New Analysis</button>
+            </div>
+            <div id="history-status" class="history-status"></div>
+            <div id="history-list" class="history-list"></div>
+        </section>
+
+        <!-- ABOUT SECTION -->
+        <section id="about" class="view-section glass-panel" style="display: none;">
+            <h2>About INTERACTX</h2>
+            <h4 class="tagline">BIOLOGY × DATA × AI × HEALTHCARE</h4>
+            <p><strong>Mission:</strong> Move from simply detecting an interaction to explaining the biological relationship behind it.</p>
+            <p>A patient taking two medicines experiences an unexpected change even though the individual prescriptions appear unchanged. Examining each medicine separately does not explain the observation. INTERACTX explores drug-drug relationships using biological targets, enzymes, transporters, and pathways to reveal what is happening biologically.</p>
+            <div class="mt-2">
+                <p><em>Developed for the BIONODE '26 Hackathon</em></p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="disclaimer">
+        <p><strong>DISCLAIMER:</strong> This prototype is intended for educational and research demonstration purposes only. It does not provide medical diagnosis, treatment recommendations, or prescribing advice. Do not change medication based on this prototype. Consult a qualified healthcare professional for clinical decisions.</p>
+    </footer>
+
+    <script src="data.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>

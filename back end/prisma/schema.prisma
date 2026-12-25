@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  passwordHash String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  analyses     AnalysisHistory[]
+
+  @@map("users")
+}
+
+model AnalysisHistory {
+  id            String   @id @default(cuid())
+  userId        String
+  drugAId       String
+  drugBId       String
+  drugAName     String
+  drugBName     String
+  riskLevel     String
+  riskLabel     String
+  analysisData  Json
+  researchData  Json
+  aiExplanation Json?
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("analysis_history")
+}
+
+// Used by connect-pg-simple for server-side, revocable sessions.
+model Session {
+  sid    String   @id @db.VarChar(255)
+  sess   Json
+  expire DateTime
+
+  @@index([expire])
+  @@map("user_sessions")
+}
+
+model ResearchCache {
+  id              String          @id @default(cuid())
+  pairKey         String          @unique
+  normalizedDrugs Json
+  status          String
+  warnings        Json?
+  fetchedAt       DateTime        @default(now())
+  expiresAt       DateTime
+  papers          ResearchPaper[]
+  explanations    AiExplanationCache[]
+
+  @@index([expiresAt])
+  @@map("research_cache")
+}
+
+model AiExplanationCache {
+  id              String        @id @default(cuid())
+  researchCacheId String
+  provider        String
+  model           String
+  inputHash       String
+  explanation     Json
+  createdAt       DateTime      @default(now())
+  researchCache   ResearchCache @relation(fields: [researchCacheId], references: [id], onDelete: Cascade)
+
+  @@unique([researchCacheId, provider, model, inputHash])
+  @@index([researchCacheId])
+  @@map("ai_explanation_cache")
+}
+
+model ResearchPaper {
+  id          String        @id @default(cuid())
+  cacheId     String
+  source      String
+  sourceId    String
+  pmid        String?
+  pmcid       String?
+  doi         String?
+  title       String
+  authors     Json
+  journal     String?
+  year        Int?
+  abstract    String?
+  link        String
+  coverage    String
+  rank        Int
+  crossref    Json?
+  cache       ResearchCache @relation(fields: [cacheId], references: [id], onDelete: Cascade)
+
+  @@unique([cacheId, source, sourceId])
+  @@index([cacheId, rank])
+  @@index([pmid])
+  @@map("research_papers")
+}
