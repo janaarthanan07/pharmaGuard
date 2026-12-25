@@ -1,4 +1,4 @@
-"""Prepare public/ static assets and data.js for Vercel Python deployment."""
+"""Prepare static frontend assets for Vercel Python deployment."""
 
 import shutil
 from pathlib import Path
@@ -6,12 +6,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "front end"
 PUBLIC = ROOT / "public"
-BACKEND_DATA = ROOT / "back end" / "front end" / "data.js"
+BACKEND_FRONTEND = ROOT / "back end" / "front end"
 
-if PUBLIC.exists():
-    shutil.rmtree(PUBLIC)
-shutil.copytree(FRONTEND, PUBLIC)
-
-BACKEND_DATA.parent.mkdir(parents=True, exist_ok=True)
-shutil.copy2(FRONTEND / "data.js", BACKEND_DATA)
-print(f"Copied {FRONTEND} -> {PUBLIC} and {BACKEND_DATA}")
+for target in (PUBLIC, BACKEND_FRONTEND):
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(FRONTEND, target)
+    print(f"Copied {FRONTEND} -> {target}")
