@@ -1,9 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "server.py": {
-      "includeFiles": "{back end/server.py,front end/**}",
-      "maxDuration": 60
-    }
-  }
+  "buildCommand": "mkdir -p public \"back end/front end\" && cp -r \"front end\"/. public/ && cp \"front end/data.js\" \"back end/front end/data.js\""
 }

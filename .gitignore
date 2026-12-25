@@ -16,3 +16,7 @@ venv/
 # Node
 node_modules/
 npm-debug.log*
+
+# Vercel build outputs
+public/
+"back end/front end/"
