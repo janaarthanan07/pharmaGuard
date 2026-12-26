@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const argon2 = require('argon2');
+const argon2 = require('@node-rs/argon2');
 const { z } = require('zod');
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -11,7 +11,12 @@ const credentialsSchema = z.object({
 });
 
 function publicUser(user) {
-  return { id: user.id, email: user.email, createdAt: user.createdAt };
+  return {
+    id: user.id,
+    email: user.email,
+    preferredLanguage: user.preferredLanguage || 'en',
+    createdAt: user.createdAt
+  };
 }
 
 function newCsrfToken() {
@@ -56,7 +61,7 @@ async function establishSession(req, userId) {
 }
 
 async function hashPassword(password) {
-  return argon2.hash(password, { type: argon2.argon2id });
+  return argon2.hash(password, { algorithm: argon2.Algorithm.Argon2id });
 }
 
 module.exports = {

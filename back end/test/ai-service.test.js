@@ -56,10 +56,8 @@ test('computeInputHash is deterministic for identical inputs', () => {
   assert.equal(hash1, hash2);
 });
 
-test('generateBiologicalExplanation returns unconfigured status when API key is missing', async () => {
-  const prevOpenAi = process.env.OPENAI_API_KEY;
+test('generateBiologicalExplanation returns unconfigured status when GEMINI_API_KEY is missing', async () => {
   const prevGemini = process.env.GEMINI_API_KEY;
-  delete process.env.OPENAI_API_KEY;
   delete process.env.GEMINI_API_KEY;
 
   try {
@@ -75,8 +73,8 @@ test('generateBiologicalExplanation returns unconfigured status when API key is 
     }, { papers: [] });
 
     assert.equal(result.status, 'unconfigured');
+    assert.equal(result.provider, 'gemini');
   } finally {
-    if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
     if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
   }
 });

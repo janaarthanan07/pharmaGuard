@@ -16,7 +16,7 @@ The cache key is independent of medicine order (`d6:d20` is the same as `d20:d6`
 
 ## Phase 3: AI-powered biological explanation
 
-Each analysis generates a structured, research-grounded biological explanation using either OpenAI (`AI_PROVIDER=openai`) or Google Gemini (`AI_PROVIDER=gemini`), configured via `OPENAI_API_KEY` or `GEMINI_API_KEY` and `AI_MODEL` in `.env`. Explanations are cached in `ai_explanation_cache` and cite only the verified papers retrieved by Phase 2.
+Each analysis generates a structured, research-grounded biological explanation using Google Gemini, configured via `GEMINI_API_KEY` and optional `AI_MODEL` in `.env`. Explanations are cached in `ai_explanation_cache` and cite only the verified papers retrieved by Phase 2.
 
 ## Phase 4: user analysis history
 

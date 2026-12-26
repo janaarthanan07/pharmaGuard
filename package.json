@@ -1,0 +1,28 @@
+{
+  "name": "interactx-pharma-guard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "INTERACTX biological drug-drug interaction explorer with interactive network, literature retrieval, AI explanations, and analysis history",
+  "main": "back end/src/server.js",
+  "scripts": {
+    "dev": "node \"back end/src/server.js\"",
+    "start": "node \"back end/src/server.js\"",
+    "build": "node -e \"console.log('Static frontend + Express backend ready.')\"",
+    "lint": "node --check \"back end/src/server.js\" && node --check \"back end/src/app.js\" && node --check \"back end/src/auth.js\" && node --check \"back end/src/db.js\" && node --check \"back end/src/services/ai-service.js\" && node --check \"back end/src/services/research-service.js\" && node --check \"back end/src/services/interaction-service.js\" && node --check \"front end/script.js\"",
+    "test": "node --test \"back end/test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0",
+    "@node-rs/argon2": "^2.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-session": "^1.18.1",
+    "helmet": "^8.0.0",
+    "zod": "^3.24.1"
+  }
+}

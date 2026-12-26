@@ -4,16 +4,73 @@ let cy; // Cytoscape instance
 let currentAnalysis = null;
 let currentHistoryId = null;
 let preferredLanguage = localStorage.getItem('interactx.lang') || 'Tamil';
-const API_BASE_URL = (window.location.protocol === 'file:' || window.location.port === '5500')
+const API_BASE_URL = (window.location.protocol === 'file:')
     ? 'http://localhost:3000/api'
     : '/api';
 let csrfToken = null;
 let sessionId = localStorage.getItem('interactx.sid') || null;
 let currentUser = null;
 let authMode = 'login';
+let lastAnalysisPayload = null;
+let lastHistoryItems = null;
+
+function t(key, vars = {}, fallback = '') {
+    if (window.I18N && typeof window.I18N.t === 'function') {
+        return window.I18N.t(key, vars);
+    }
+    return fallback || key;
+}
+
+function getCurrentUiLang() {
+    return window.I18N ? window.I18N.getLanguage() : 'en';
+}
+
+async function syncLanguageToServer(code) {
+    if (!currentUser) return;
+    try {
+        await apiRequest('/auth/language', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ language: code })
+        });
+        currentUser.preferredLanguage = code;
+    } catch (_err) {
+        // Keep localStorage preference even if sync fails
+    }
+}
+
+function refreshLocalizedDynamicUI() {
+    updateMedicineHint('drugA', 'drugA-selected-info', 'input.hintA');
+    updateMedicineHint('drugB', 'drugB-selected-info', 'input.hintB');
+    updateAuthFormText();
+    if (currentAnalysis) {
+        updateUI({ preserveRenderedContent: true });
+        const selectionEl = document.getElementById('network-selection');
+        if (selectionEl && !selectionEl.dataset.hasCustomSelection) {
+            selectionEl.textContent = t('network.tip');
+        }
+    }
+    if (lastAnalysisPayload) {
+        renderEasyExplanation(lastAnalysisPayload.easyExplanation);
+        renderResearchExplanation(lastAnalysisPayload.researchExplanation || lastAnalysisPayload.aiExplanation);
+        renderResearchEvidence(lastAnalysisPayload.research);
+    }
+    if (lastHistoryItems !== null) {
+        renderHistoryItems(lastHistoryItems);
+    }
+}
 
 // Initialize App
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.I18N) {
+        window.I18N.init();
+        window.I18N.onChange((meta, options) => {
+            refreshLocalizedDynamicUI();
+            if (options?.source === 'user' && currentUser) {
+                syncLanguageToServer(meta.code);
+            }
+        });
+    }
     populateDropdowns();
     document.getElementById('analyzeBtn').addEventListener('click', handleAnalysis);
     document.getElementById('auth-form').addEventListener('submit', handleAuthSubmit);
@@ -21,8 +78,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (swapBtn) swapBtn.addEventListener('click', swapMedicines);
     const selectA = document.getElementById('drugA');
     const selectB = document.getElementById('drugB');
-    if (selectA) selectA.addEventListener('change', () => updateMedicineHint('drugA', 'drugA-selected-info', 'Select first medicine'));
-    if (selectB) selectB.addEventListener('change', () => updateMedicineHint('drugB', 'drugB-selected-info', 'Select second medicine'));
+    if (selectA) selectA.addEventListener('change', () => updateMedicineHint('drugA', 'drugA-selected-info', 'input.hintA'));
+    if (selectB) selectB.addEventListener('change', () => updateMedicineHint('drugB', 'drugB-selected-info', 'input.hintB'));
     const langSelect = document.getElementById('easy-language-select');
     if (langSelect) {
         langSelect.value = preferredLanguage;
@@ -60,7 +117,7 @@ async function ensureCsrfToken(forceRefresh = false) {
     try {
         response = await fetch(`${API_BASE_URL}/auth/csrf`, { headers, credentials: 'include' });
     } catch (_err) {
-        throw new Error('Cannot connect to the INTERACTX backend at http://localhost:3000. Please start the backend server and open http://localhost:3000 in your browser.');
+        throw new Error('Cannot connect to the INTERACTX backend service. Please refresh and try again.');
     }
     if (!response.ok) throw new Error('Unable to start a secure session.');
     const payload = await response.json();
@@ -84,7 +141,7 @@ async function apiRequest(path, options = {}, retriedCsrf = false) {
     try {
         response = await fetch(`${API_BASE_URL}${path}`, { ...options, method, headers, credentials: 'include' });
     } catch (_err) {
-        throw new Error('Cannot connect to the INTERACTX backend at http://localhost:3000. Please start the backend server and open http://localhost:3000 in your browser.');
+        throw new Error('Cannot connect to the INTERACTX backend service. Please refresh and try again.');
     }
     if (response.status === 403 && !retriedCsrf && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
         csrfToken = null;
@@ -98,7 +155,12 @@ async function initializeAuth() {
     try {
         await ensureCsrfToken();
         const response = await apiRequest('/auth/me');
-        if (response.ok) currentUser = (await response.json()).data.user;
+        if (response.ok) {
+            currentUser = (await response.json()).data.user;
+            if (currentUser?.preferredLanguage && window.I18N) {
+                window.I18N.setLanguage(currentUser.preferredLanguage, { source: 'account' });
+            }
+        }
     } catch (_error) {
         currentUser = null;
     }
@@ -114,15 +176,24 @@ function renderAuthState() {
     document.getElementById('user-email-badge').textContent = currentUser ? currentUser.email : '';
 }
 
+function updateAuthFormText() {
+    const registering = authMode === 'register';
+    const titleEl = document.getElementById('auth-title');
+    const subtitleEl = document.getElementById('auth-subtitle');
+    const submitEl = document.getElementById('auth-submit');
+    const passwordEl = document.getElementById('auth-password');
+    const switchEl = document.getElementById('auth-switch');
+    if (titleEl) titleEl.textContent = t(registering ? 'auth.registerTitle' : 'auth.loginTitle');
+    if (subtitleEl) subtitleEl.textContent = t(registering ? 'auth.registerSubtitle' : 'auth.loginSubtitle');
+    if (submitEl) submitEl.textContent = t(registering ? 'auth.registerBtn' : 'auth.loginBtn');
+    if (passwordEl) passwordEl.autocomplete = registering ? 'new-password' : 'current-password';
+    if (switchEl) switchEl.textContent = t(registering ? 'auth.haveAccount' : 'auth.needAccount');
+}
+
 function showAuthForm(mode = 'login', event) {
     if (event) event.preventDefault();
     authMode = mode;
-    const registering = mode === 'register';
-    document.getElementById('auth-title').textContent = registering ? 'Create your account' : 'Welcome back';
-    document.getElementById('auth-subtitle').textContent = registering ? 'Register to keep analyses private and available only to you.' : 'Sign in to run and save your private analyses.';
-    document.getElementById('auth-submit').textContent = registering ? 'REGISTER' : 'LOGIN';
-    document.getElementById('auth-password').autocomplete = registering ? 'new-password' : 'current-password';
-    document.getElementById('auth-switch').textContent = registering ? 'Already have an account? Login' : 'Need an account? Register';
+    updateAuthFormText();
     document.getElementById('auth-message').textContent = '';
     showSection('auth');
 }
@@ -138,18 +209,22 @@ async function handleAuthSubmit(event) {
     const password = document.getElementById('auth-password').value;
     message.textContent = '';
     if (!email || !email.includes('@')) {
-        message.textContent = 'Please enter a valid email address.';
+        message.textContent = t('auth.invalidEmail');
         return;
     }
     if (password.length < 12) {
-        message.textContent = 'Password must be at least 12 characters long.';
+        message.textContent = t('auth.shortPassword');
         return;
     }
     try {
+        const body = { email, password };
+        if (authMode === 'register') {
+            body.preferredLanguage = getCurrentUiLang();
+        }
         const response = await apiRequest(`/auth/${authMode}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password })
+            body: JSON.stringify(body)
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error?.message || 'Authentication failed.');
@@ -158,6 +233,9 @@ async function handleAuthSubmit(event) {
         if (payload.data.sessionId) {
             sessionId = payload.data.sessionId;
             localStorage.setItem('interactx.sid', sessionId);
+        }
+        if (currentUser?.preferredLanguage && window.I18N) {
+            window.I18N.setLanguage(currentUser.preferredLanguage, { source: 'account' });
         }
         renderAuthState();
         document.getElementById('auth-form').reset();
@@ -204,16 +282,16 @@ function populateDropdowns() {
     });
 }
 
-function updateMedicineHint(selectId, hintId, defaultText) {
+function updateMedicineHint(selectId, hintId, defaultKey) {
     const id = document.getElementById(selectId)?.value || '';
     const hintEl = document.getElementById(hintId);
     if (!hintEl) return;
     if (!id) {
-        hintEl.textContent = defaultText;
+        hintEl.textContent = t(defaultKey);
         return;
     }
     const matched = database.find(d => d.id === id);
-    hintEl.textContent = matched ? `${matched.name} (${matched.class})` : defaultText;
+    hintEl.textContent = matched ? `${matched.name} (${matched.class})` : t(defaultKey);
 }
 
 function swapMedicines() {
@@ -223,8 +301,8 @@ function swapMedicines() {
     const temp = selectA.value;
     selectA.value = selectB.value;
     selectB.value = temp;
-    updateMedicineHint('drugA', 'drugA-selected-info', 'Select first medicine');
-    updateMedicineHint('drugB', 'drugB-selected-info', 'Select second medicine');
+    updateMedicineHint('drugA', 'drugA-selected-info', 'input.hintA');
+    updateMedicineHint('drugB', 'drugB-selected-info', 'input.hintB');
 }
 
 function resetAnalysis() {
@@ -232,9 +310,11 @@ function resetAnalysis() {
     const selectB = document.getElementById('drugB');
     if (selectA) selectA.value = '';
     if (selectB) selectB.value = '';
-    updateMedicineHint('drugA', 'drugA-selected-info', 'Select first medicine');
-    updateMedicineHint('drugB', 'drugB-selected-info', 'Select second medicine');
+    updateMedicineHint('drugA', 'drugA-selected-info', 'input.hintA');
+    updateMedicineHint('drugB', 'drugB-selected-info', 'input.hintB');
     document.getElementById('error-msg').innerText = '';
+    lastAnalysisPayload = null;
+    currentAnalysis = null;
     document.getElementById('results').style.display = 'none';
     document.getElementById('dashboard').style.display = 'block';
     if(cy) cy.destroy();
@@ -246,15 +326,15 @@ async function handleAnalysis() {
     const errorMsg = document.getElementById('error-msg');
 
     if (!idA || !idB) {
-        errorMsg.innerText = "Please select both Medicine A and Medicine B.";
+        errorMsg.innerText = t('err.selectBoth');
         return;
     }
     if (idA === idB) {
-        errorMsg.innerText = "Please select two different medicines to analyze relationships.";
+        errorMsg.innerText = t('err.selectDifferent');
         return;
     }
     if (!currentUser) {
-        errorMsg.innerText = 'Please sign in before running an analysis.';
+        errorMsg.innerText = t('err.signInFirst');
         showAuthForm('login');
         return;
     }
@@ -273,10 +353,11 @@ async function handleAnalysis() {
             body: JSON.stringify({ drugAId: idA, drugBId: idB, language })
         });
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error?.message || 'Analysis API request failed');
+        if (!response.ok) throw new Error(payload.error?.message || t('err.analysisFailed'));
         const { data } = payload;
         showSection('results');
         currentAnalysis = normalizeApiAnalysis(data);
+        lastAnalysisPayload = data;
         currentHistoryId = data.historyId || null;
         updateUI();
         renderEasyExplanation(data.easyExplanation);
@@ -287,7 +368,7 @@ async function handleAnalysis() {
         document.getElementById('loading').style.display = 'none';
         document.getElementById('results').style.display = 'none';
         document.getElementById('dashboard').style.display = 'block';
-        errorMsg.innerText = error.message || 'Analysis could not be completed. Please try again.';
+        errorMsg.innerText = error.message || t('err.analysisFailed');
     }
 }
 
@@ -343,7 +424,7 @@ function runBiologicalAnalysis(drugA, drugB) {
     renderNetwork();
 }
 
-function updateUI() {
+function updateUI(options = {}) {
     const { drugA, drugB, sharedTargets, sharedPathways, enzymeInteractions } = currentAnalysis;
 
     // Summary Flow
@@ -357,19 +438,19 @@ function updateUI() {
 
     if (isMajorInteraction) {
         statusContainer.innerHTML = `
-            <div class="status-badge badge-high">High Evidence</div>
-            <h4>Potential Pharmacokinetic Interaction</h4>
-            <p>Metabolic enzyme interference detected.</p>`;
+            <div class="status-badge badge-high">${t('results.badgeHigh')}</div>
+            <h4>${t('results.titleHigh')}</h4>
+            <p>${t('results.descHigh')}</p>`;
     } else if (hasOverlap) {
         statusContainer.innerHTML = `
-            <div class="status-badge badge-moderate">Moderate Evidence</div>
-            <h4>Pharmacodynamic Relationship</h4>
-            <p>Shared biological targets or pathways detected.</p>`;
+            <div class="status-badge badge-moderate">${t('results.badgeModerate')}</div>
+            <h4>${t('results.titleModerate')}</h4>
+            <p>${t('results.descModerate')}</p>`;
     } else {
         statusContainer.innerHTML = `
-            <div class="status-badge badge-none">No Known Direct Overlap</div>
-            <h4>Independent Mechanisms</h4>
-            <p>Medicines operate on distinct biological pathways.</p>`;
+            <div class="status-badge badge-none">${t('results.badgeNone')}</div>
+            <h4>${t('results.titleNone')}</h4>
+            <p>${t('results.descNone')}</p>`;
     }
 
     // Comparison Table
@@ -377,22 +458,22 @@ function updateUI() {
     document.getElementById('table-drugB-name').innerText = drugB.name;
     document.getElementById('comparison-body').innerHTML = `
         <tr>
-            <td>Targets</td>
+            <td>${t('matrix.targets')}</td>
             <td>${drugA.targets.length}</td>
             <td>${drugB.targets.length}</td>
-            <td>${sharedTargets.length > 0 ? `<span style="color:var(--primary)">${sharedTargets.length} Shared</span>` : '0'}</td>
+            <td>${sharedTargets.length > 0 ? `<span style="color:var(--primary)">${t('matrix.shared', { count: sharedTargets.length })}</span>` : '0'}</td>
         </tr>
         <tr>
-            <td>Metabolic Enzymes</td>
+            <td>${t('matrix.enzymes')}</td>
             <td>${drugA.enzymes.length}</td>
             <td>${drugB.enzymes.length}</td>
-            <td>${enzymeInteractions.length > 0 ? `<span style="color:var(--primary)">${enzymeInteractions.length} Related</span>` : '0'}</td>
+            <td>${enzymeInteractions.length > 0 ? `<span style="color:var(--primary)">${t('matrix.related', { count: enzymeInteractions.length })}</span>` : '0'}</td>
         </tr>
         <tr>
-            <td>Pathways</td>
+            <td>${t('matrix.pathways')}</td>
             <td>${drugA.pathways.length}</td>
             <td>${drugB.pathways.length}</td>
-            <td>${sharedPathways.length > 0 ? `<span style="color:var(--primary)">${sharedPathways.length} Shared</span>` : '0'}</td>
+            <td>${sharedPathways.length > 0 ? `<span style="color:var(--primary)">${t('matrix.shared', { count: sharedPathways.length })}</span>` : '0'}</td>
         </tr>
     `;
 
@@ -403,48 +484,50 @@ function updateUI() {
     if (sharedTargets.length > 0) {
         cardsContainer.innerHTML += `
             <div class="rel-card rel-target glass-panel">
-                <h4><i class="fa-solid fa-bullseye"></i> Target Overlap</h4>
-                <p>Both medicines are associated with <strong>${sharedTargets.join(', ')}</strong>. This may lead to synergistic or additive biological effects at the receptor level.</p>
+                <h4><i class="fa-solid fa-bullseye"></i> ${t('rel.targetOverlap')}</h4>
+                <p>${t('rel.targetDesc', { targets: `<strong>${sharedTargets.join(', ')}</strong>` })}</p>
             </div>`;
     }
     
     enzymeInteractions.forEach(ei => {
         cardsContainer.innerHTML += `
             <div class="rel-card rel-enzyme glass-panel">
-                <h4><i class="fa-solid fa-flask"></i> Enzyme Relationship (${ei.enzyme})</h4>
+                <h4><i class="fa-solid fa-flask"></i> ${t('rel.enzymeTitle', { enzyme: ei.enzyme })}</h4>
                 <p>${ei.d1Role}</p>
                 <p>${ei.d2Role}</p>
-                ${ei.isInteraction ? `<p class="mt-2" style="color:var(--warning); font-size:12px;"><strong>Biological Effect:</strong> One medicine may alter the concentration or activation of the other in the body.</p>` : ''}
+                ${ei.isInteraction ? `<p class="mt-2" style="color:var(--warning); font-size:12px;">${t('rel.enzymeEffect')}</p>` : ''}
             </div>`;
     });
 
     if (sharedPathways.length > 0) {
         cardsContainer.innerHTML += `
             <div class="rel-card rel-pathway glass-panel">
-                <h4><i class="fa-solid fa-network-wired"></i> Pathway Overlap</h4>
-                <p>Both influence the <strong>${sharedPathways[0]}</strong> pathway. This indicates a broader systemic relationship beyond individual molecular targets.</p>
+                <h4><i class="fa-solid fa-network-wired"></i> ${t('rel.pathwayOverlap')}</h4>
+                <p>${t('rel.pathwayDesc', { pathway: `<strong>${sharedPathways[0]}</strong>` })}</p>
             </div>`;
     }
 
     if(sharedTargets.length === 0 && enzymeInteractions.length === 0 && sharedPathways.length === 0) {
          cardsContainer.innerHTML = `
             <div class="rel-card glass-panel">
-                <h4>No Shared Biological Links Detected</h4>
-                <p>Based on the current dataset, these medicines do not share primary targets, major metabolic enzymes, or primary biological pathways.</p>
+                <h4>${t('rel.noneTitle')}</h4>
+                <p>${t('rel.noneDesc')}</p>
             </div>`;
     }
 
-    // The research service and dual AI services replace these placeholders before results are shown.
-    const evidenceList = document.getElementById('evidence-list');
-    evidenceList.textContent = 'Loading retrieved research…';
+    if (!options.preserveRenderedContent) {
+        // The research service and dual AI services replace these placeholders before results are shown.
+        const evidenceList = document.getElementById('evidence-list');
+        evidenceList.textContent = t('refs.loading');
 
-    const easyMeta = document.getElementById('easy-ai-meta');
-    if (easyMeta) easyMeta.style.display = 'none';
-    document.getElementById('easy-ai-text').textContent = 'Loading Easy Biological Explanation…';
+        const easyMeta = document.getElementById('easy-ai-meta');
+        if (easyMeta) easyMeta.style.display = 'none';
+        document.getElementById('easy-ai-text').textContent = t('easy.loading');
 
-    const aiMeta = document.getElementById('ai-meta');
-    if (aiMeta) aiMeta.style.display = 'none';
-    document.getElementById('ai-text').textContent = 'Loading Research-Oriented Biological Explanation…';
+        const aiMeta = document.getElementById('ai-meta');
+        if (aiMeta) aiMeta.style.display = 'none';
+        document.getElementById('ai-text').textContent = t('research.loading');
+    }
 }
 
 async function handleLanguageChange(event) {
@@ -454,7 +537,7 @@ async function handleLanguageChange(event) {
 
     if (!currentAnalysis || !currentUser) return;
     const easyBox = document.getElementById('easy-ai-text');
-    easyBox.innerHTML = `<em><i class="fa-solid fa-spinner fa-spin"></i> Translating Easy Biological Explanation to ${newLang}...</em>`;
+    easyBox.innerHTML = `<em><i class="fa-solid fa-spinner fa-spin"></i> ${t('easy.translating', { lang: newLang })}</em>`;
 
     try {
         const response = await apiRequest('/ai/easy-explanation', {
@@ -469,6 +552,7 @@ async function handleLanguageChange(event) {
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error?.message || 'Unable to switch language.');
+        if (lastAnalysisPayload) lastAnalysisPayload.easyExplanation = payload.data;
         renderEasyExplanation(payload.data);
     } catch (error) {
         easyBox.replaceChildren();
@@ -485,8 +569,8 @@ function renderEasyExplanation(easy) {
     easyBox.replaceChildren();
 
     if (easyMeta) {
-        if (easy?.provider && easy?.model) {
-            easyMeta.textContent = `${easy.provider} · ${easy.model}${easy.cached ? ' (cached)' : ''}`;
+        if (easy?.provider === 'gemini' && easy?.model) {
+            easyMeta.textContent = `Google Gemini · ${easy.model}${easy.cached ? ' (cached)' : ''}`;
             easyMeta.style.display = 'inline-block';
         } else {
             easyMeta.style.display = 'none';
@@ -496,7 +580,7 @@ function renderEasyExplanation(easy) {
     if (!easy || easy.status !== 'ready') {
         const notice = document.createElement('p');
         notice.className = 'research-warning';
-        notice.textContent = easy?.message || 'Easy Biological Explanation is currently unavailable.';
+        notice.textContent = easy?.message || t('easy.unavailable');
         easyBox.appendChild(notice);
         return;
     }
@@ -512,11 +596,11 @@ function renderEasyExplanation(easy) {
         card.appendChild(heading);
 
         const fields = [
-            ['What Happens Together', block?.whatHappens],
-            ['Why This Occurs', block?.whyItOccurs],
-            ['Biological Processes Involved', block?.biologicalProcesses],
-            ['How It Affects the Body', block?.bodyEffect],
-            ['Simple Analogy', block?.analogy]
+            [t('easy.whatHappens'), block?.whatHappens],
+            [t('easy.whyOccurs'), block?.whyItOccurs],
+            [t('easy.processes'), block?.biologicalProcesses],
+            [t('easy.bodyEffect'), block?.bodyEffect],
+            [t('easy.analogy'), block?.analogy]
         ];
         fields.forEach(([labelText, valueText]) => {
             if (!valueText) return;
@@ -535,13 +619,13 @@ function renderEasyExplanation(easy) {
 
     const grid = document.createElement('div');
     grid.className = 'easy-bilingual-grid';
-    grid.appendChild(buildLangCard('English (Simple)', easy.english));
+    grid.appendChild(buildLangCard(t('easy.englishCard'), easy.english));
     grid.appendChild(buildLangCard(`${easy.translated?.language || easy.language || 'Selected Language'}`, easy.translated));
     easyBox.appendChild(grid);
 
     const note = document.createElement('p');
     note.className = 'explanation-note';
-    note.textContent = 'Educational overview only — not medical advice. Consult a doctor or pharmacist before changing medications.';
+    note.textContent = t('easy.note');
     easyBox.appendChild(note);
 }
 
@@ -551,8 +635,8 @@ function renderResearchExplanation(ai) {
     aiBox.replaceChildren();
 
     if (aiMeta) {
-        if (ai?.provider && ai?.model) {
-            aiMeta.textContent = `${ai.provider} · ${ai.model}${ai.cached ? ' (cached)' : ''}`;
+        if (ai?.provider === 'gemini' && ai?.model) {
+            aiMeta.textContent = `Google Gemini · ${ai.model}${ai.cached ? ' (cached)' : ''}`;
             aiMeta.style.display = 'inline-block';
         } else {
             aiMeta.style.display = 'none';
@@ -562,7 +646,7 @@ function renderResearchExplanation(ai) {
     if (!ai || ai.status !== 'ready') {
         const notice = document.createElement('p');
         notice.className = 'research-warning';
-        notice.textContent = ai?.message || 'Research-Oriented Biological Explanation is currently unavailable. Review the retrieved research papers below.';
+        notice.textContent = ai?.message || t('research.unavailable');
         aiBox.appendChild(notice);
         return;
     }
@@ -596,15 +680,15 @@ function renderResearchExplanation(ai) {
     }
 
     const mechanismParagraphs = String(ai.molecularMechanism || ai.biologicalMechanism || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
-    addSection('Molecular & Biochemical Mechanism', mechanismParagraphs);
-    addSection('Pharmacokinetics (ADME & Metabolism)', [ai.pharmacokineticsAdme]);
-    addSection('Pharmacodynamics (Targets & Pathways)', [ai.pharmacodynamics]);
+    addSection(t('research.secMechanism'), mechanismParagraphs);
+    addSection(t('research.secAdme'), [ai.pharmacokineticsAdme]);
+    addSection(t('research.secPd'), [ai.pharmacodynamics]);
 
     if (Array.isArray(ai.molecularPathways) && ai.molecularPathways.length) {
         const section = document.createElement('div');
         section.className = 'ai-section';
         const heading = document.createElement('h4');
-        heading.textContent = 'Receptors, Enzymes & Transporters';
+        heading.textContent = t('research.secPathways');
         section.appendChild(heading);
         const list = document.createElement('div');
         list.className = 'ai-pathway-list';
@@ -625,7 +709,7 @@ function renderResearchExplanation(ai) {
         aiBox.appendChild(section);
     }
 
-    addSection('Established Evidence vs. Theoretical / Uncertain Mechanisms', [
+    addSection(t('research.secEvidence'), [
         ai.evidenceDistinction,
         ai.researchContext,
         ai.evidenceAssessment
@@ -635,7 +719,7 @@ function renderResearchExplanation(ai) {
         const section = document.createElement('div');
         section.className = 'ai-section';
         const heading = document.createElement('h4');
-        heading.textContent = 'Cited Peer-Reviewed References';
+        heading.textContent = t('research.secCited');
         section.appendChild(heading);
         const ul = document.createElement('ul');
         ul.className = 'ai-citations';
@@ -665,7 +749,7 @@ function renderResearchExplanation(ai) {
 
     const note = document.createElement('p');
     note.className = 'explanation-note';
-    note.textContent = 'For academic research and educational use only — not clinical or prescribing advice.';
+    note.textContent = t('research.note');
     aiBox.appendChild(note);
 }
 
@@ -680,13 +764,13 @@ function renderResearchEvidence(research) {
     };
 
     if (!research || research.status !== 'ready') {
-        addMessage('Research retrieval did not complete. No publications are being shown.');
+        addMessage(t('refs.failed'));
         return;
     }
-    if (research.cached) addMessage('Showing cached research for this medicine pair.', 'research-notice');
+    if (research.cached) addMessage(t('refs.cached'), 'research-notice');
     (research.warnings || []).forEach(warning => addMessage(warning, 'research-warning'));
     if (!research.papers.length) {
-        addMessage('No verified peer-reviewed research papers were found for this exact drug combination. This does not establish that the medicines are safe to combine.');
+        addMessage(t('refs.empty'));
         return;
     }
 
@@ -700,10 +784,10 @@ function renderResearchEvidence(research) {
         title.textContent = paper.title;
         const metadata = document.createElement('p');
         metadata.className = 'research-metadata';
-        metadata.textContent = `${paper.authors.join(', ') || 'Authors unavailable'}${paper.journal ? ` · ${paper.journal}` : ''}${paper.year ? ` (${paper.year})` : ''}`;
+        metadata.textContent = `${paper.authors.join(', ') || t('refs.authorsUnavailable')}${paper.journal ? ` · ${paper.journal}` : ''}${paper.year ? ` (${paper.year})` : ''}`;
         const label = document.createElement('span');
         label.className = 'ev-badge research-coverage';
-        label.textContent = paper.coverage === 'specific-drug-pair' ? 'Specific pair' : paper.coverage === 'single-drug' ? 'One medicine' : 'General mechanism';
+        label.textContent = paper.coverage === 'specific-drug-pair' ? t('refs.specificPair') : paper.coverage === 'single-drug' ? t('refs.singleDrug') : t('refs.generalMech');
         item.append(title, metadata, label);
         if (paper.pmid || paper.doi) {
             const identifiers = document.createElement('p');
@@ -739,7 +823,7 @@ function renderResearchEvidence(research) {
         if (paper.abstract) {
             const details = document.createElement('details');
             const summary = document.createElement('summary');
-            summary.textContent = 'Abstract';
+            summary.textContent = t('refs.abstract');
             const abstract = document.createElement('p');
             abstract.textContent = paper.abstract;
             details.append(summary, abstract);
@@ -890,7 +974,11 @@ function renderNetwork(network) {
         const label = node.data('name');
         const type = node.data('type');
         const links = node.connectedEdges().length;
-        document.getElementById('network-selection').textContent = `${label} — ${type} node with ${links} connection${links === 1 ? '' : 's'}.`;
+        const selEl = document.getElementById('network-selection');
+        if (selEl) {
+            selEl.dataset.hasCustomSelection = 'true';
+            selEl.textContent = t('network.nodeSelected', { label, type, count: links });
+        }
     });
 }
 
@@ -906,14 +994,22 @@ function focusSharedNetwork() {
     shared.connectedEdges().removeClass('dimmed');
     const focus = cy.nodes('[type = "drug"]').union(shared);
     cy.fit(focus, 60);
-    document.getElementById('network-selection').textContent = shared.length ? `Showing ${shared.length} shared link${shared.length === 1 ? '' : 's'} connecting both medicines.` : 'No shared nodes were found for this pair in the demo data.';
+    const selEl = document.getElementById('network-selection');
+    if (selEl) {
+        selEl.dataset.hasCustomSelection = 'true';
+        selEl.textContent = shared.length ? t('network.sharedCount', { count: shared.length }) : t('network.noShared');
+    }
 }
 
 function resetNetworkView() {
     if (!cy) return;
     cy.elements().removeClass('dimmed');
     cy.fit(cy.elements(), 50);
-    document.getElementById('network-selection').textContent = 'Tip: shared nodes connect to both medicines.';
+    const selEl = document.getElementById('network-selection');
+    if (selEl) {
+        delete selEl.dataset.hasCustomSelection;
+        selEl.textContent = t('network.tip');
+    }
 }
 
 async function showHistory(event) {
@@ -926,10 +1022,69 @@ async function showHistory(event) {
     await loadHistory();
 }
 
+function renderHistoryItems(items) {
+    const statusEl = document.getElementById('history-status');
+    const listEl = document.getElementById('history-list');
+    listEl.replaceChildren();
+
+    if (!items.length) {
+        statusEl.textContent = t('history.empty');
+        return;
+    }
+
+    statusEl.textContent = t('history.showing', { count: items.length });
+    items.forEach((item) => {
+        const card = document.createElement('article');
+        card.className = 'history-card glass-panel';
+
+        const header = document.createElement('div');
+        header.className = 'history-card-header';
+
+        const title = document.createElement('div');
+        title.className = 'history-card-title';
+        title.textContent = `${item.drugAName} × ${item.drugBName}`;
+
+        const badge = document.createElement('span');
+        const badgeClass = item.riskLevel === 'high' ? 'badge-high' : item.riskLevel === 'moderate' ? 'badge-moderate' : 'badge-none';
+        badge.className = `status-badge ${badgeClass}`;
+        badge.textContent = item.riskLevel === 'high' ? t('results.titleHigh') : item.riskLevel === 'moderate' ? t('results.titleModerate') : t('results.badgeNone');
+
+        header.append(title, badge);
+
+        const meta = document.createElement('div');
+        meta.className = 'history-card-meta';
+        const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleString() : '';
+        meta.textContent = `${dateStr} · ${t('history.papersCount', { count: item.paperCount })} · AI: ${item.aiStatus}`;
+
+        const summary = document.createElement('p');
+        summary.className = 'history-card-summary';
+        summary.textContent = item.aiSummary || t('history.defaultSummary');
+
+        const actions = document.createElement('div');
+        actions.className = 'history-card-actions';
+
+        const viewBtn = document.createElement('button');
+        viewBtn.type = 'button';
+        viewBtn.className = 'btn-primary small-btn';
+        viewBtn.textContent = t('history.viewBtn');
+        viewBtn.addEventListener('click', () => openHistoryItem(item.id));
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'btn-danger-outline';
+        deleteBtn.textContent = t('history.deleteBtn');
+        deleteBtn.addEventListener('click', () => deleteHistoryItem(item.id));
+
+        actions.append(viewBtn, deleteBtn);
+        card.append(header, meta, summary, actions);
+        listEl.appendChild(card);
+    });
+}
+
 async function loadHistory() {
     const statusEl = document.getElementById('history-status');
     const listEl = document.getElementById('history-list');
-    statusEl.textContent = 'Loading your saved analyses...';
+    statusEl.textContent = t('history.loading');
     listEl.replaceChildren();
 
     try {
@@ -938,58 +1093,8 @@ async function loadHistory() {
         if (!response.ok) throw new Error(payload.error?.message || 'Unable to load history.');
 
         const items = payload.data || [];
-        if (!items.length) {
-            statusEl.textContent = 'No saved analyses yet. Run a drug-drug interaction analysis on the Dashboard to save it here.';
-            return;
-        }
-
-        statusEl.textContent = `Showing ${items.length} saved ${items.length === 1 ? 'analysis' : 'analyses'}.`;
-        items.forEach((item) => {
-            const card = document.createElement('article');
-            card.className = 'history-card glass-panel';
-
-            const header = document.createElement('div');
-            header.className = 'history-card-header';
-
-            const title = document.createElement('div');
-            title.className = 'history-card-title';
-            title.textContent = `${item.drugAName} × ${item.drugBName}`;
-
-            const badge = document.createElement('span');
-            const badgeClass = item.riskLevel === 'high' ? 'badge-high' : item.riskLevel === 'moderate' ? 'badge-moderate' : 'badge-none';
-            badge.className = `status-badge ${badgeClass}`;
-            badge.textContent = item.riskLabel;
-
-            header.append(title, badge);
-
-            const meta = document.createElement('div');
-            meta.className = 'history-card-meta';
-            const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleString() : '';
-            meta.textContent = `${dateStr} · ${item.paperCount} research ${item.paperCount === 1 ? 'paper' : 'papers'} · AI: ${item.aiStatus}`;
-
-            const summary = document.createElement('p');
-            summary.className = 'history-card-summary';
-            summary.textContent = item.aiSummary || 'Click "View Analysis" to inspect the biological network, mechanisms, and retrieved references.';
-
-            const actions = document.createElement('div');
-            actions.className = 'history-card-actions';
-
-            const viewBtn = document.createElement('button');
-            viewBtn.type = 'button';
-            viewBtn.className = 'btn-primary small-btn';
-            viewBtn.textContent = 'View Analysis';
-            viewBtn.addEventListener('click', () => openHistoryItem(item.id));
-
-            const deleteBtn = document.createElement('button');
-            deleteBtn.type = 'button';
-            deleteBtn.className = 'btn-danger-outline';
-            deleteBtn.textContent = 'Delete';
-            deleteBtn.addEventListener('click', () => deleteHistoryItem(item.id));
-
-            actions.append(viewBtn, deleteBtn);
-            card.append(header, meta, summary, actions);
-            listEl.appendChild(card);
-        });
+        lastHistoryItems = items;
+        renderHistoryItems(items);
     } catch (error) {
         statusEl.textContent = error.message || 'Could not load your analysis history.';
     }
@@ -1003,6 +1108,7 @@ async function openHistoryItem(id) {
         if (!response.ok) throw new Error(payload.error?.message || 'Unable to load saved analysis.');
         const { data } = payload;
         currentAnalysis = normalizeApiAnalysis(data);
+        lastAnalysisPayload = data;
         currentHistoryId = data.historyId || id;
         showSection('results');
         updateUI();

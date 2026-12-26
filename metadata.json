@@ -1,0 +1,8 @@
+{
+  "name": "INTERACTX | pharmaGuard",
+  "description": "Biological drug-drug interaction explorer with interactive target/enzyme/pathway network, peer-reviewed literature retrieval, bilingual explanations, and saved analysis history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

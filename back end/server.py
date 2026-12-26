@@ -9,7 +9,6 @@ retrieval, Gemini/OpenAI explanations, and private per-user analysis history.
 
 from __future__ import annotations
 
-import base64
 import concurrent.futures
 import datetime as dt
 import hashlib
@@ -23,7 +22,6 @@ import re
 import secrets
 import sqlite3
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
@@ -33,13 +31,9 @@ from pathlib import Path
 from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent
-FRONTEND_DIR = (
-    (BASE_DIR / "front end").resolve()
-    if (BASE_DIR / "front end" / "data.js").is_file()
-    else (BASE_DIR / ".." / "front end").resolve()
-)
+FRONTEND_DIR = (BASE_DIR / ".." / "front end").resolve()
 DATA_JS_PATH = FRONTEND_DIR / "data.js"
-DB_PATH = Path(tempfile.gettempdir()) / "interactx.db" if os.environ.get("VERCEL") else BASE_DIR / "interactx.db"
+DB_PATH = BASE_DIR / "interactx.db"
 ENV_PATH = BASE_DIR / ".env"
 
 THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60
@@ -72,51 +66,6 @@ def utc_now_iso() -> str:
 
 def new_id(prefix: str = "id") -> str:
     return f"{prefix}_{secrets.token_hex(12)}"
-
-
-def _session_secret_bytes() -> bytes:
-    secret = os.environ.get("SESSION_SECRET", "").strip()
-    if not secret:
-        secret = "interactx-ephemeral-dev-secret"
-    return secret.encode("utf-8")
-
-
-def _sign_session_token(user_id: str | None, email: str | None, csrf_token: str, expires_at: int) -> str:
-    payload = json.dumps(
-        {"uid": user_id, "email": email, "csrf": csrf_token, "exp": expires_at, "n": secrets.token_hex(8)},
-        separators=(",", ":"),
-    ).encode("utf-8")
-    b64 = base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
-    sig = hmac.new(_session_secret_bytes(), b64.encode("ascii"), hashlib.sha256).digest()
-    sig_b64 = base64.urlsafe_b64encode(sig).decode("ascii").rstrip("=")
-    return f"{b64}.{sig_b64}"
-
-
-def _verify_session_token(token: str, now: int) -> dict[str, Any] | None:
-    if "." not in token:
-        return None
-    try:
-        b64, sig_b64 = token.split(".", 1)
-        expected = hmac.new(_session_secret_bytes(), b64.encode("ascii"), hashlib.sha256).digest()
-        expected_b64 = base64.urlsafe_b64encode(expected).decode("ascii").rstrip("=")
-        if not hmac.compare_digest(sig_b64, expected_b64):
-            return None
-        padded = b64 + "=" * (-len(b64) % 4)
-        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
-        if int(data.get("exp", 0)) <= now:
-            return None
-        csrf = data.get("csrf")
-        if not isinstance(csrf, str) or not csrf:
-            return None
-        return {
-            "sid": token,
-            "user_id": data.get("uid"),
-            "email": data.get("email"),
-            "csrf_token": csrf,
-            "is_new": False,
-        }
-    except Exception:
-        return None
 
 
 def load_drugs_from_js(path: Path) -> list[dict[str, Any]]:
@@ -1064,17 +1013,13 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
                         conn.execute("UPDATE user_sessions SET expires_at = ? WHERE sid = ?", (new_exp, sid))
                         conn.commit()
                         return {"sid": row["sid"], "user_id": row["user_id"], "csrf_token": row["csrf_token"], "is_new": False}
-                    stateless = _verify_session_token(sid, now)
-                    if stateless:
-                        return stateless
                 if not create_if_missing:
                     return None
+                new_sid = secrets.token_urlsafe(32)
                 csrf = secrets.token_urlsafe(32)
-                exp = now + THIRTY_DAYS_SECONDS
-                new_sid = _sign_session_token(None, None, csrf, exp)
                 conn.execute(
                     "INSERT INTO user_sessions (sid, user_id, csrf_token, expires_at, created_at) VALUES (?, NULL, ?, ?, ?)",
-                    (new_sid, csrf, exp, now),
+                    (new_sid, csrf, now + THIRTY_DAYS_SECONDS, now),
                 )
                 conn.commit()
                 return {"sid": new_sid, "user_id": None, "csrf_token": csrf, "is_new": True}
@@ -1082,8 +1027,7 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
                 conn.close()
 
     def _session_cookie_header(self, sid: str, max_age: int = THIRTY_DAYS_SECONDS) -> dict[str, str]:
-        secure = "; Secure" if os.environ.get("VERCEL") else ""
-        return {"Set-Cookie": f"interactx.sid={sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age={max_age}{secure}"}
+        return {"Set-Cookie": f"interactx.sid={sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age={max_age}"}
 
     def _require_csrf(self, sess: dict[str, Any] | None) -> bool:
         token = self.headers.get("X-CSRF-Token") or self.headers.get("x-csrf-token")
@@ -1140,13 +1084,6 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
                 finally:
                     conn.close()
             if not user:
-                if sess.get("email"):
-                    self._send_json(
-                        200,
-                        {"data": {"user": {"id": sess["user_id"], "email": sess["email"], "createdAt": utc_now_iso()}}},
-                        extra_headers=self._session_cookie_header(sess["sid"]),
-                    )
-                    return
                 self._send_json(401, {"error": {"code": "AUTH_REQUIRED", "message": "Please sign in to continue."}})
                 return
             self._send_json(
@@ -1286,9 +1223,9 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
             now_iso = utc_now_iso()
             user_id = new_id("usr")
             pw_hash = hash_password(password)
+            new_sid = secrets.token_urlsafe(32)
             new_csrf = secrets.token_urlsafe(32)
             now_epoch = int(time.time())
-            new_sid = _sign_session_token(user_id, email, new_csrf, now_epoch + THIRTY_DAYS_SECONDS)
             with DB_LOCK:
                 conn = get_db()
                 try:
@@ -1326,9 +1263,9 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
                     if not user or not verify_password(user["password_hash"], password):
                         self._send_json(401, {"error": {"code": "INVALID_CREDENTIALS", "message": "Email or password is incorrect."}})
                         return
+                    new_sid = secrets.token_urlsafe(32)
                     new_csrf = secrets.token_urlsafe(32)
                     now_epoch = int(time.time())
-                    new_sid = _sign_session_token(user["id"], user["email"], new_csrf, now_epoch + THIRTY_DAYS_SECONDS)
                     conn.execute("DELETE FROM user_sessions WHERE sid = ?", (sess["sid"],))
                     conn.execute(
                         "INSERT INTO user_sessions (sid, user_id, csrf_token, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -1348,11 +1285,6 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
             with DB_LOCK:
                 conn = get_db()
                 try:
-                    if sess.get("email"):
-                        conn.execute(
-                            "INSERT OR IGNORE INTO users (id, email, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                            (sess["user_id"], sess["email"], "stateless", created_at, created_at),
-                        )
                     conn.execute("DELETE FROM user_sessions WHERE sid = ?", (sess["sid"],))
                     conn.commit()
                 finally:
@@ -1395,11 +1327,6 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
             with DB_LOCK:
                 conn = get_db()
                 try:
-                    if sess.get("email"):
-                        conn.execute(
-                            "INSERT OR IGNORE INTO users (id, email, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                            (sess["user_id"], sess["email"], "stateless", created_at, created_at),
-                        )
                     conn.execute(
                         """INSERT INTO analysis_history
                         (id, user_id, drug_a_id, drug_b_id, drug_a_name, drug_b_name, risk_level, risk_label, analysis_data, research_data, ai_explanation, created_at)
@@ -1498,16 +1425,6 @@ class InteractxHandler(http.server.BaseHTTPRequestHandler):
             self._send_empty(204)
             return
         self._send_json(404, {"error": {"code": "NOT_FOUND", "message": "Route not found."}})
-
-
-if os.environ.get("VERCEL"):
-    load_dotenv(ENV_PATH)
-    init_db()
-
-
-class handler(InteractxHandler):
-    """Vercel Python serverless entrypoint."""
-    pass
 
 
 def main() -> None:

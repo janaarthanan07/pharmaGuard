@@ -4,40 +4,49 @@
     window.INTERACTX_TRANSLATIONS = window.INTERACTX_TRANSLATIONS || {};
 
     const LANGUAGES = [
-        // Indian Languages
-        { code: 'en', iso: 'EN', name: 'English', nativeName: 'English', group: 'indian', dir: 'ltr' },
-        { code: 'ta', iso: 'TA', name: 'Tamil', nativeName: 'தமிழ்', group: 'indian', dir: 'ltr' },
-        { code: 'hi', iso: 'HI', name: 'Hindi', nativeName: 'हिन्दी', group: 'indian', dir: 'ltr' },
-        { code: 'te', iso: 'TE', name: 'Telugu', nativeName: 'తెలుగు', group: 'indian', dir: 'ltr' },
-        { code: 'kn', iso: 'KN', name: 'Kannada', nativeName: 'ಕನ್ನಡ', group: 'indian', dir: 'ltr' },
-        { code: 'ml', iso: 'ML', name: 'Malayalam', nativeName: 'മലയാളം', group: 'indian', dir: 'ltr' },
-        { code: 'bn', iso: 'BN', name: 'Bengali', nativeName: 'বাংলা', group: 'indian', dir: 'ltr' },
-        { code: 'mr', iso: 'MR', name: 'Marathi', nativeName: 'मराठी', group: 'indian', dir: 'ltr' },
-        { code: 'gu', iso: 'GU', name: 'Gujarati', nativeName: 'ગુજરાતી', group: 'indian', dir: 'ltr' },
-        { code: 'pa', iso: 'PA', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ', group: 'indian', dir: 'ltr' },
-        { code: 'ur', iso: 'UR', name: 'Urdu', nativeName: 'اردو', group: 'indian', dir: 'rtl' },
-        { code: 'or', iso: 'OR', name: 'Odia', nativeName: 'ଓଡ଼ିଆ', group: 'indian', dir: 'ltr' },
-        { code: 'as', iso: 'AS', name: 'Assamese', nativeName: 'অসমীয়া', group: 'indian', dir: 'ltr' },
-        // International Languages
-        { code: 'es', iso: 'ES', name: 'Spanish', nativeName: 'Español', group: 'international', dir: 'ltr' },
-        { code: 'fr', iso: 'FR', name: 'French', nativeName: 'Français', group: 'international', dir: 'ltr' },
-        { code: 'de', iso: 'DE', name: 'German', nativeName: 'Deutsch', group: 'international', dir: 'ltr' },
-        { code: 'zh', iso: 'ZH', name: 'Chinese (Simplified)', nativeName: '简体中文', group: 'international', dir: 'ltr' },
-        { code: 'ja', iso: 'JA', name: 'Japanese', nativeName: '日本語', group: 'international', dir: 'ltr' },
-        { code: 'ko', iso: 'KO', name: 'Korean', nativeName: '한국어', group: 'international', dir: 'ltr' },
-        { code: 'ar', iso: 'AR', name: 'Arabic', nativeName: 'العربية', group: 'international', dir: 'rtl' },
-        { code: 'pt', iso: 'PT', name: 'Portuguese', nativeName: 'Português', group: 'international', dir: 'ltr' }
+        // Major Indian Languages (13)
+        { code: 'en', dictKey: 'en', name: 'English', nativeName: 'English', group: 'indian', dir: 'ltr' },
+        { code: 'ta', dictKey: 'ta', name: 'Tamil', nativeName: 'தமிழ்', group: 'indian', dir: 'ltr' },
+        { code: 'hi', dictKey: 'hi', name: 'Hindi', nativeName: 'हिन्दी', group: 'indian', dir: 'ltr' },
+        { code: 'te', dictKey: 'te', name: 'Telugu', nativeName: 'తెలుగు', group: 'indian', dir: 'ltr' },
+        { code: 'ml', dictKey: 'ml', name: 'Malayalam', nativeName: 'മലയാളം', group: 'indian', dir: 'ltr' },
+        { code: 'kn', dictKey: 'kn', name: 'Kannada', nativeName: 'ಕನ್ನಡ', group: 'indian', dir: 'ltr' },
+        { code: 'bn', dictKey: 'bn', name: 'Bengali', nativeName: 'বাংলা', group: 'indian', dir: 'ltr' },
+        { code: 'mr', dictKey: 'mr', name: 'Marathi', nativeName: 'मराठी', group: 'indian', dir: 'ltr' },
+        { code: 'gu', dictKey: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી', group: 'indian', dir: 'ltr' },
+        { code: 'pa', dictKey: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ', group: 'indian', dir: 'ltr' },
+        { code: 'ur', dictKey: 'ur', name: 'Urdu', nativeName: 'اردو', group: 'indian', dir: 'rtl' },
+        { code: 'or', dictKey: 'or', name: 'Odia', nativeName: 'ଓଡ଼ିଆ', group: 'indian', dir: 'ltr' },
+        { code: 'as', dictKey: 'as', name: 'Assamese', nativeName: 'অসমীয়া', group: 'indian', dir: 'ltr' },
+        // Important International Languages (7)
+        { code: 'es', dictKey: 'es', name: 'Spanish', nativeName: 'Español', group: 'international', dir: 'ltr' },
+        { code: 'fr', dictKey: 'fr', name: 'French', nativeName: 'Français', group: 'international', dir: 'ltr' },
+        { code: 'de', dictKey: 'de', name: 'German', nativeName: 'Deutsch', group: 'international', dir: 'ltr' },
+        { code: 'zh-CN', dictKey: 'zh', name: 'Chinese (Simplified)', nativeName: '简体中文', group: 'international', dir: 'ltr' },
+        { code: 'ja', dictKey: 'ja', name: 'Japanese', nativeName: '日本語', group: 'international', dir: 'ltr' },
+        { code: 'ko', dictKey: 'ko', name: 'Korean', nativeName: '한국어', group: 'international', dir: 'ltr' },
+        { code: 'ar', dictKey: 'ar', name: 'Arabic', nativeName: 'العربية', group: 'international', dir: 'rtl' }
     ];
 
     const listeners = [];
     let currentCode = 'en';
 
+    function normalizeCode(code) {
+        if (!code || typeof code !== 'string') return 'en';
+        const trimmed = code.trim();
+        if (trimmed === 'zh' || trimmed.toLowerCase() === 'zh-cn') return 'zh-CN';
+        const found = LANGUAGES.find(l => l.code.toLowerCase() === trimmed.toLowerCase());
+        return found ? found.code : 'en';
+    }
+
     function getMeta(code) {
-        return LANGUAGES.find(l => l.code === code) || LANGUAGES[0];
+        const normalized = normalizeCode(code);
+        return LANGUAGES.find(l => l.code === normalized) || LANGUAGES[0];
     }
 
     function t(key, vars = {}) {
-        const dict = window.INTERACTX_TRANSLATIONS[currentCode] || {};
+        const meta = getMeta(currentCode);
+        const dict = window.INTERACTX_TRANSLATIONS[meta.dictKey] || {};
         const fallback = window.INTERACTX_TRANSLATIONS.en || {};
         let str = dict[key] !== undefined ? dict[key] : (fallback[key] !== undefined ? fallback[key] : key);
         Object.keys(vars).forEach(k => {
@@ -67,10 +76,14 @@
             const key = el.getAttribute('data-i18n-title');
             if (key) el.setAttribute('title', t(key));
         });
+        document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+            const key = el.getAttribute('data-i18n-aria-label');
+            if (key) el.setAttribute('aria-label', t(key));
+        });
 
         const currentLabel = document.getElementById('lang-current-label');
         if (currentLabel) {
-            currentLabel.textContent = `${meta.nativeName} (${meta.iso})`;
+            currentLabel.textContent = `${meta.nativeName} – ${meta.code}`;
         }
 
         document.querySelectorAll('.lang-option-btn').forEach(btn => {
@@ -101,16 +114,18 @@
 
                 const left = document.createElement('span');
                 left.className = 'lang-option-name';
-                left.textContent = lang.nativeName;
+                left.textContent = lang.name === lang.nativeName
+                    ? lang.nativeName
+                    : `${lang.nativeName} (${lang.name})`;
 
                 const right = document.createElement('span');
                 right.className = 'lang-option-code';
-                right.textContent = lang.iso;
+                right.textContent = lang.code;
 
                 btn.append(left, right);
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    setLanguage(lang.code);
+                    setLanguage(lang.code, { source: 'user' });
                     closeDropdown();
                 });
                 menu.appendChild(btn);
@@ -138,7 +153,7 @@
         if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     }
 
-    function setLanguage(code) {
+    function setLanguage(code, options = {}) {
         const meta = getMeta(code);
         currentCode = meta.code;
         try {
@@ -146,7 +161,7 @@
         } catch (_err) {}
         applyTranslations();
         listeners.forEach(fn => {
-            try { fn(meta); } catch (_err) {}
+            try { fn(meta, options); } catch (_err) {}
         });
     }
 
@@ -176,6 +191,7 @@
         init,
         t,
         setLanguage,
+        normalizeCode,
         getLanguage: () => currentCode,
         getLanguageMeta: () => getMeta(currentCode),
         applyTranslations,
